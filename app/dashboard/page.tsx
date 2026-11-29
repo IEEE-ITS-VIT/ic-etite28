@@ -92,36 +92,36 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Conference registration */}
         {SITE === "icetite" && (
-        <Card title={<span className="flex items-center gap-2"><Ticket className="h-5 w-5 text-brand-secondary" /> ic-ETITE&apos;28 registration</span>}>
-          {conference ? (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-800">{conference.category_label}</span>
-                <StatusBadge status={conference.status} />
+          <Card title={<span className="flex items-center gap-2"><Ticket className="h-5 w-5 text-brand-secondary" /> ic-ETITE&apos;28 registration</span>}>
+            {conference ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-slate-800">{conference.category_label}</span>
+                  <StatusBadge status={conference.status} />
+                </div>
+                <PaymentCard
+                  purpose="conference"
+                  refId={conference.id}
+                  amount={conference.payment_amount}
+                  currency={conference.payment_currency}
+                  status={conference.payment_status}
+                  back="/dashboard"
+                />
+                <Link href="/registration/apply" className="text-sm font-semibold text-brand-secondary hover:underline">
+                  View or edit registration
+                </Link>
               </div>
-              <PaymentCard
-                purpose="conference"
-                refId={conference.id}
-                amount={conference.payment_amount}
-                currency={conference.payment_currency}
-                status={conference.payment_status}
-                back="/dashboard"
-              />
-              <Link href="/registration/apply" className="text-sm font-semibold text-brand-secondary hover:underline">
-                View or edit registration
-              </Link>
-            </div>
-          ) : settings.visibility.conferenceRegistration ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-slate-600">Register as an author, delegate or participant.</p>
-              <Link href="/registration/apply" className={btnGold}>
-                Register <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          ) : (
-            <Empty>Conference registration will open soon.</Empty>
-          )}
-        </Card>
+            ) : settings.visibility.conferenceRegistration ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-slate-600">Register as an author, delegate or participant.</p>
+                <Link href="/registration/apply" className={btnGold}>
+                  Register <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            ) : (
+              <Empty>Conference registration will open soon.</Empty>
+            )}
+          </Card>
         )}
 
         {/* Visa Invitation Letter */}
@@ -241,42 +241,42 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
 
         {/* Events */}
         {SITE === "bolt" && (
-        <Card title={<span className="flex items-center gap-2"><Trophy className="h-5 w-5 text-[#B45309]" /> My events</span>} className="lg:col-span-2">
-          {myEvents.length === 0 ? (
-            <Empty>You haven&apos;t registered for any events yet.</Empty>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {myEvents.map((e) => (
-                <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div>
-                    <Link href={`/events/${e.slug}`} className="font-bold text-brand-primary hover:underline">
-                      {e.title}
-                    </Link>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
-                      {e.participation === "team" ? (e.team_name ? <>Team {e.team_name}{e.member_role === "lead" && <Badge tone="navy">Lead</Badge>}</> : <Badge tone="amber">No team yet</Badge>) : "Individual"}
-                      {(e.payment_status === "unpaid" || e.payment_status === "pending") && <StatusBadge status={e.payment_status} />}
+          <Card title={<span className="flex items-center gap-2"><Trophy className="h-5 w-5 text-[#B45309]" /> My events</span>} className="lg:col-span-2">
+            {myEvents.length === 0 ? (
+              <Empty>You haven&apos;t registered for any events yet.</Empty>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {myEvents.map((e) => (
+                  <li key={e.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div>
+                      <Link href={`/events/${e.slug}`} className="font-bold text-brand-primary hover:underline">
+                        {e.title}
+                      </Link>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                        {e.participation === "team" ? (e.team_name ? <>Team {e.team_name}{e.member_role === "lead" && <Badge tone="navy">Lead</Badge>}</> : <Badge tone="amber">No team yet</Badge>) : "Individual"}
+                        {(e.payment_status === "unpaid" || e.payment_status === "pending") && <StatusBadge status={e.payment_status} />}
+                      </div>
                     </div>
-                  </div>
-                  <Link href={`/events/${e.slug}`} className={btnSecondary}>
-                    Open <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          {openToJoin.length > 0 && (
-            <div className="mt-5 border-t border-slate-100 pt-4">
-              <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Open for registration</h3>
-              <div className="flex flex-wrap gap-2">
-                {openToJoin.map((e) => (
-                  <Link key={e.id} href={`/events/${e.slug}`} className={btnGold}>
-                    {e.title} <ArrowRight className="h-4 w-4" />
-                  </Link>
+                    <Link href={`/events/${e.slug}`} className={btnSecondary}>
+                      Open <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </li>
                 ))}
+              </ul>
+            )}
+            {openToJoin.length > 0 && (
+              <div className="mt-5 border-t border-slate-100 pt-4">
+                <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-500">Open for registration</h3>
+                <div className="flex flex-wrap gap-2">
+                  {openToJoin.map((e) => (
+                    <Link key={e.id} href={`/events/${e.slug}`} className={btnGold}>
+                      {e.title} <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
-        </Card>
+            )}
+          </Card>
         )}
 
         {invoices.length > 0 && (

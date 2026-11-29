@@ -3,6 +3,7 @@ import { SITE, SITES } from "@/lib/site";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { drawBarcodePdf } from "@/lib/barcode";
 import { all, first, now, parseJson, run } from "@/lib/db";
 import { newId } from "@/lib/portal/ids";
 import { getSettings, type InvoiceTemplate } from "@/lib/settings";
@@ -309,6 +310,22 @@ export async function renderInvoicePdf(inv: InvoiceRow, tpl: InvoiceTemplate): P
   page.drawLine({ start: { x: width - M - 180, y: 78 }, end: { x: width - M, y: 78 }, thickness: 0.6, color: rgb(0.7, 0.72, 0.76) });
   right(tpl.signatory || "Authorised Signatory", width - M, 64, 9, bold);
   right("Authorised Signatory", width - M, 52, 8, font, MUTED);
+
+  // Barcode verification seal with unique invoice ID
+  const barcodeValue = inv.number || `INV-${inv.id.slice(0, 8)}`;
+  try {
+    drawBarcodePdf(page, barcodeValue, {
+      x: M,
+      y: 38,
+      width: 165,
+      height: 32,
+      showText: true,
+      font,
+      color: rgb(0.12, 0.16, 0.24),
+    });
+  } catch (err) {
+    console.error("Barcode drawing fallback:", err);
+  }
   page.drawRectangle({ x: 0, y: 0, width, height: 26, color: NAVY });
   text(`Invoice ${inv.number}  |  ${tpl.email || "ic-ETITE'28, VIT Vellore"}`, M, 9, 8, font, rgb(0.85, 0.88, 0.93));
   return doc.save();

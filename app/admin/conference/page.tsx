@@ -4,6 +4,7 @@ import { formatMoney, getSettings } from "@/lib/settings";
 import { fmtIst } from "@/lib/portal/actions";
 import { PAYMENT_STATUSES } from "@/lib/payments";
 import { deleteConferenceRegistrationAction, processRefundAction, updateConferenceRegistrationAction } from "@/app/actions/admin-records";
+import { ensureIdCardColumns } from "@/lib/id-card-template/server";
 import ScopeTools from "@/components/admin/ScopeTools";
 import SubmitButton from "@/components/portal/SubmitButton";
 import { Card, Empty, Flash, PortalPage, Stat, StatusBadge, Table, Td, btnSecondary, inputCls } from "@/components/portal/ui";
@@ -37,6 +38,9 @@ export default async function AdminConferencePage({ searchParams }: { searchPara
     identity_proof_number?: string | null;
     institution_id_number?: string | null;
     department?: string | null;
+    badge_number?: string | null;
+    photo_b64?: string | null;
+    photo_media_id?: string | null;
     admin_notes: string | null;
     created_at: string;
   }>(
@@ -44,6 +48,7 @@ export default async function AdminConferencePage({ searchParams }: { searchPara
       ${like ? "WHERE u.name LIKE ? OR u.email LIKE ? OR c.paper_ids LIKE ? OR c.affiliation LIKE ?" : ""} ORDER BY c.created_at DESC`,
     like ? [like, like, like, like] : []
   );
+  await ensureIdCardColumns();
   const totals = await all<{ status: string; payment_status: string; n: number }>("SELECT status, payment_status, COUNT(*) AS n FROM conference_registrations GROUP BY status, payment_status");
   const sum = (f: (t: (typeof totals)[number]) => boolean) => totals.filter(f).reduce((a, t) => a + t.n, 0);
 
@@ -89,15 +94,37 @@ export default async function AdminConferencePage({ searchParams }: { searchPara
             {rows.map((r) => (
               <tr key={r.id} id={`r-${r.id}`} className="scroll-mt-28">
                 <Td>
-                  <div className="font-semibold text-slate-800">{r.name}</div>
-                  <div className="text-xs text-slate-500">
-                    {r.email}
-                    {r.phone && ` · ${r.phone}`}
+                  <div className="flex items-start gap-2.5">
+                    <div className="h-10 w-8 shrink-0 rounded overflow-hidden border border-slate-300 bg-slate-100 flex items-center justify-center">
+                      {r.photo_b64 || r.photo_media_id ? (
+                        <img
+                          src={r.photo_b64 || `/api/media/${r.photo_media_id}`}
+                          alt={r.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="text-[8px] font-bold text-slate-400 text-center">NO PIC</div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="font-semibold text-slate-800">{r.name}</div>
+                      <div className="text-xs text-slate-500">
+                        {r.email}
+                        {r.phone && ` · ${r.phone}`}
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {r.affiliation}, {r.country}
+                      </div>
+                      <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-400">
+                        <span>{fmtIst(r.created_at)}</span>
+                        {r.badge_number && (
+                          <span className="font-mono text-[10px] font-bold text-[#002147] bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200">
+                            {r.badge_number}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-500">
-                    {r.affiliation}, {r.country}
-                  </div>
-                  <div className="mt-1 text-xs text-slate-400">{fmtIst(r.created_at)}</div>
                 </Td>
                 <Td>
                   <div className="font-semibold text-slate-800">{r.category_label}</div>
@@ -160,12 +187,23 @@ export default async function AdminConferencePage({ searchParams }: { searchPara
                     <input name="payment_ref" defaultValue={r.payment_ref ?? ""} placeholder="Ref / UTR" className={small} />
                     <input name="payment_link" type="url" defaultValue={r.payment_link ?? ""} placeholder="Payment link" className={small} />
                     <input name="admin_notes" defaultValue={r.admin_notes ?? ""} placeholder="Internal note" className={`${small} col-span-2`} />
-                    <div className="col-span-2 flex items-center gap-2">
-                      <SubmitButton className={btnSecondary} pendingText="…">
-                        Save
-                      </SubmitButton>
-                      <StatusBadge status={r.status} />
-                      <StatusBadge status={r.payment_status} />
+                    <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                      <div className="flex items-center gap-2">
+                        <SubmitButton className={btnSecondary} pendingText="…">
+                          Save
+                        </SubmitButton>
+                        <StatusBadge status={r.status} />
+                        <StatusBadge status={r.payment_status} />
+                      </div>
+
+                      <a
+                        href={`/api/admin/id-cards?id=${r.id}&download=pdf`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-[#002147] hover:underline bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg border border-blue-200 transition-colors"
+                      >
+                        Print ID Card (PDF)
+                      </a>
                     </div>
                   </form>
 

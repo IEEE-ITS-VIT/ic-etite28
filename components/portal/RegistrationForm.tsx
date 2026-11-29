@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { EarlyBird } from "@/lib/pricing";
 import { isEarlyBird, priceNow } from "@/lib/pricing";
 import SubmitButton from "@/components/portal/SubmitButton";
 import { Field, inputCls, labelCls } from "@/components/portal/ui";
-import { ShieldCheck, Award, Building, FileText } from "lucide-react";
+import { ShieldCheck, Award, Building, FileText, Camera, Check, Upload, User, Sparkles } from "lucide-react";
 
 export interface FeeTier {
   key: string;
@@ -37,6 +37,9 @@ export interface RegData {
   identity_proof_number?: string | null;
   institution_id_number?: string | null;
   department?: string | null;
+  badge_number?: string | null;
+  photo_b64?: string | null;
+  photo_media_id?: string | null;
 }
 
 interface RegistrationFormProps {
@@ -75,6 +78,16 @@ export function RegistrationForm({ user, fees, reg, locked, open, earlyBird, act
     reg ? (reg.presenting_author === 1 ? "yes" : "no") : "yes"
   );
 
+  // Photo Upload & Live ID Card preview states
+  const [photoB64, setPhotoB64] = useState<string>(reg?.photo_b64 || "");
+  const [photoPreview, setPhotoPreview] = useState<string>(
+    reg?.photo_b64 || (reg?.photo_media_id ? `/api/media/${reg.photo_media_id}` : "")
+  );
+  const [affiliationVal, setAffiliationVal] = useState<string>(
+    reg?.affiliation ?? user.institution ?? ""
+  );
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const selectedTier = fees.find((f) => f.key === categoryKey) || fees[0];
   const isIeee = Boolean(
     selectedTier?.isIeeeDiscount ||
@@ -95,14 +108,195 @@ export function RegistrationForm({ user, fees, reg, locked, open, earlyBird, act
     /industry/i.test(selectedTier?.category || "")
   );
 
+  const displayBadgeNum = reg?.badge_number || "ICE28-XXXXX";
+
+  // Handles photo selection, face centering, and compression
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      alert("Please upload a portrait image file (JPEG or PNG).");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new Image();
+      img.onload = () => {
+        // Crop & scale to 3:4 portrait (360 x 480)
+        const canvas = document.createElement("canvas");
+        const targetW = 360;
+        const targetH = 480;
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d")!;
+
+        const scale = Math.max(targetW / img.width, targetH / img.height);
+        const w = img.width * scale;
+        const h = img.height * scale;
+        const x = (targetW - w) / 2;
+        const y = (targetH - h) / 2;
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, x, y, w, h);
+
+        const compressed = canvas.toDataURL("image/jpeg", 0.88);
+        setPhotoB64(compressed);
+        setPhotoPreview(compressed);
+      };
+      img.src = ev.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  };
+
   return (
     <form action={action} className="space-y-7">
       <fieldset disabled={locked || !open} className="space-y-7">
+        {/* ─── Photo Upload & Live ID Card Preview ─── */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <Camera className="h-5 w-5 text-brand-primary" />
+              <h3 className="text-base font-bold text-slate-800">Identity Card Photo &amp; Badge Preview</h3>
+            </div>
+            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+              Required for Credential Badge
+            </span>
+          </div>
+
+          <p className="text-xs text-slate-600">
+            Upload a clear, front-facing passport-style portrait. Your face should be visible and centered. The live badge preview shows how your official ID card will be printed for event entry.
+          </p>
+
+          <input type="hidden" name="photo_b64" value={photoB64} />
+
+          <div className="grid gap-6 md:grid-cols-2 items-center">
+            {/* Upload Control & Guidelines */}
+            <div className="space-y-3">
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className={`relative flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-2xl cursor-pointer transition-all ${
+                  photoPreview
+                    ? "border-emerald-300 bg-emerald-50/20 hover:border-emerald-400"
+                    : "border-slate-300 bg-slate-50 hover:bg-slate-100 hover:border-brand-primary"
+                }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                />
+
+                {photoPreview ? (
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="relative h-32 w-24 rounded-xl overflow-hidden shadow-md border-2 border-emerald-500">
+                      <img src={photoPreview} alt="Uploaded face" className="h-full w-full object-cover" />
+                      <div className="absolute top-1 right-1 bg-emerald-600 text-white rounded-full p-0.5 shadow">
+                        <Check className="h-3.5 w-3.5" />
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-emerald-700">Photo Loaded · Click to Change</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center gap-2 text-center text-slate-500">
+                    <div className="p-3 rounded-full bg-slate-200/80 text-slate-700">
+                      <Upload className="h-6 w-6" />
+                    </div>
+                    <span className="text-sm font-bold text-slate-800">Upload Portrait Photograph</span>
+                    <span className="text-xs text-slate-500">JPEG, PNG or WebP (Centered face portrait)</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Face Visibility Checklist */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-[11px] text-slate-600 space-y-1">
+                <div className="font-bold text-slate-700 flex items-center gap-1.5 mb-1">
+                  <Sparkles className="h-3.5 w-3.5 text-brand-primary" />
+                  <span>ID Card Photo Criteria</span>
+                </div>
+                <div>• Face clearly illuminated with plain or light background</div>
+                <div>• Frontal view, head and shoulders visible</div>
+                <div>• No sunglasses, glare, or heavy filters</div>
+              </div>
+            </div>
+
+            {/* Live ID Card Preview Card */}
+            <div className="flex flex-col items-center">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                Live Badge Preview (How it prints)
+              </span>
+
+              <div className="w-64 rounded-2xl border-2 border-slate-300 bg-white shadow-xl overflow-hidden text-center relative flex flex-col justify-between">
+                {/* Header banner */}
+                <div className="bg-[#002147] text-white py-2 px-3">
+                  <div className="text-[11px] font-extrabold tracking-wider">ic-ETITE&apos;28 · VIT VELLORE</div>
+                  <div className="text-[9px] text-slate-300">Official Conference Badge</div>
+                </div>
+                <div className="h-1 bg-[#FFB81C]" />
+
+                {/* Badge Body */}
+                <div className="p-3.5 space-y-2.5 flex-1 flex flex-col items-center justify-center">
+                  {/* Photo Frame with oval guide */}
+                  <div className="relative h-24 w-20 rounded-xl overflow-hidden border-2 border-[#002147] shadow-sm bg-slate-100 flex items-center justify-center">
+                    {photoPreview ? (
+                      <img src={photoPreview} alt="Badge photo" className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="flex flex-col items-center text-slate-400">
+                        <User className="h-8 w-8" />
+                        <span className="text-[8px] font-semibold mt-0.5">YOUR PHOTO</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <div className="text-sm font-extrabold text-[#002147] line-clamp-1 leading-tight">
+                      {user.name || "Delegate Name"}
+                    </div>
+                    <div className="text-[10px] font-bold text-amber-700 mt-0.5 uppercase tracking-wide">
+                      {selectedTier?.category || "Conference Delegate"}
+                    </div>
+                    <div className="text-[10px] text-slate-600 line-clamp-1 mt-0.5">
+                      {affiliationVal || "Vellore Institute of Technology"}
+                    </div>
+                  </div>
+
+                  {/* Registered Event Tag */}
+                  <div className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 py-0.5 text-[10px] font-bold text-sky-800">
+                    ic-ETITE&apos;28
+                  </div>
+                </div>
+
+                {/* Barcode & Unique ID Footer */}
+                <div className="bg-slate-50 border-t border-slate-200 p-2.5 space-y-1">
+                  {/* Simulated barcode bars */}
+                  <div className="h-6 w-44 mx-auto flex items-center justify-center gap-[2px] opacity-85">
+                    {Array.from({ length: 36 }).map((_, i) => (
+                      <div
+                        key={i}
+                        className={`bg-slate-900 h-full ${
+                          i % 4 === 0 ? "w-1" : i % 3 === 0 ? "w-0.5" : "w-[1.5px]"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <div className="text-[9px] font-mono font-bold text-slate-700 tracking-wider">
+                    {displayBadgeNum}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
         {/* ─── Profile & Residency Section ─── */}
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <ShieldCheck className="h-5 w-5 text-brand-primary" />
-            <h3 className="text-base font-bold text-slate-800">Delegate Profile & Verification</h3>
+            <h3 className="text-base font-bold text-slate-800">Delegate Profile &amp; Verification</h3>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -254,7 +448,7 @@ export function RegistrationForm({ user, fees, reg, locked, open, earlyBird, act
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <Building className="h-5 w-5 text-brand-primary" />
-            <h3 className="text-base font-bold text-slate-800">Institutional & Membership Identification</h3>
+            <h3 className="text-base font-bold text-slate-800">Institutional &amp; Membership Identification</h3>
           </div>
 
           {/* Automatic IEEE Membership field if IEEE member category selected - NO CHECKBOX */}
@@ -348,7 +542,8 @@ export function RegistrationForm({ user, fees, reg, locked, open, earlyBird, act
               <input
                 name="affiliation"
                 required
-                defaultValue={reg?.affiliation ?? user.institution ?? (isVit ? "Vellore Institute of Technology" : "")}
+                value={affiliationVal}
+                onChange={(e) => setAffiliationVal(e.target.value)}
                 placeholder="University, College, or Company name"
                 className={inputCls}
               />
@@ -369,7 +564,7 @@ export function RegistrationForm({ user, fees, reg, locked, open, earlyBird, act
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <FileText className="h-5 w-5 text-brand-primary" />
-            <h3 className="text-base font-bold text-slate-800">Conference Paper & Presentation</h3>
+            <h3 className="text-base font-bold text-slate-800">Conference Paper &amp; Presentation</h3>
           </div>
 
           <div>

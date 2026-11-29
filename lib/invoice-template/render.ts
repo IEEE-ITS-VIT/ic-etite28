@@ -206,5 +206,21 @@ export async function renderInvoicePdfWithTemplate(
     }
   }
 
+  // Barcode verification seal on receipts
+  try {
+    const { drawBarcodePdf } = await import("@/lib/barcode");
+    const barcodeValue = inv.number || `INV-${inv.id.slice(0, 8)}`;
+    const helvetica = await doc.embedFont(StandardFonts.Helvetica);
+    drawBarcodePdf(page, barcodeValue, {
+      x: 36,
+      y: 26,
+      width: 150,
+      height: 30,
+      showText: true,
+      font: helvetica,
+      color: rgb(0.15, 0.2, 0.3),
+    });
+  } catch {}
+
   return doc.save();
 }

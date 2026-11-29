@@ -319,7 +319,7 @@ async function loadSettings(): Promise<Settings> {
       (merged as unknown as Record<string, unknown>)[k] =
         base && typeof base === "object" && !Array.isArray(base) ? { ...base, ...value } : value;
     }
-    void setCache(cacheKey, merged, 600).catch(() => {});
+    void setCache(cacheKey, merged, 600).catch(() => { });
     return merged;
   } catch (err) {
     console.error("Failed to load settings, using defaults", err);
@@ -336,7 +336,7 @@ export async function saveSetting<K extends SettingsKey>(key: K, value: Settings
     [siteKey(key), JSON.stringify(value), now(), userId]
   );
   revalidateTag("settings");
-  void deleteCache(`settings:${SITE}`).catch(() => {});
+  void deleteCache(`settings:${SITE}`).catch(() => { });
 
   try {
     const { logAudit } = await import("@/lib/audit");

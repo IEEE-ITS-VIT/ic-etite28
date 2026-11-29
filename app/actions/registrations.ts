@@ -1,6 +1,6 @@
 "use server";
 
-import { requireUser } from "@/lib/auth/session";
+import { requireAdmin, requireUser } from "@/lib/auth/session";
 import { batch, first, now, run } from "@/lib/db";
 import { formatInr, formatMoney, getSettings } from "@/lib/settings";
 import { notify } from "@/lib/notifications";
@@ -12,6 +12,8 @@ import { PortalError } from "@/lib/portal/events";
 import { newId } from "@/lib/portal/ids";
 import { emailLayout, outboxInsert, textToHtml } from "@/lib/email/mailer";
 import { SITE_URL } from "@/lib/seo";
+import { ensureIdCardColumns } from "@/lib/id-card-template/server";
+import { generateBadgeNumber } from "@/lib/barcode";
 
 // ─── TechNext stall booking ───────────────────────────────────────────
 
@@ -20,6 +22,7 @@ import { SITE_URL } from "@/lib/seo";
 let columnsEnsured = false;
 async function ensureRegistrationColumns() {
   if (columnsEnsured) return;
+  await ensureIdCardColumns();
   try {
     await run("ALTER TABLE conference_registrations ADD COLUMN identity_proof_type TEXT").catch(() => {});
     await run("ALTER TABLE conference_registrations ADD COLUMN identity_proof_number TEXT").catch(() => {});
@@ -37,8 +40,8 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
   await guarded(back, async () => {
     const settings = await getSettings();
     if (!settings.visibility.conferenceRegistration) throw new PortalError("Conference registration is not open yet.");
-    const existing = await first<{ id: string; payment_status: string; status: string; created_at: string }>(
-      "SELECT id, payment_status, status, created_at FROM conference_registrations WHERE user_id = ?",
+    const existing = await first<{ id: string; payment_status: string; status: string; created_at: string; badge_number?: string | null }>(
+      "SELECT id, payment_status, status, created_at, badge_number FROM conference_registrations WHERE user_id = ?",
       [user.id]
     );
     const cw = windowState(settings.conference.opensAt, settings.conference.closesAt);
@@ -113,6 +116,9 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
     if (presenting && !paperIds) throw new PortalError("Presenting authors must enter their CMT paper ID(s).");
 
     const currency = residency === "foreign" ? "USD" : "INR";
+    const photoB64 = str(fd, "photo_b64", 2_000_000).trim();
+    const badgeNumber = existing?.badge_number || generateBadgeNumber("ICE28");
+
     await ensureRegistrationColumns();
 
     if (existing) {
@@ -120,7 +126,10 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
         await run(
           `UPDATE conference_registrations SET category_key=?, category_label=?, residency=?, ieee_member=?, ieee_number=?, affiliation=?, designation=?, country=?,
              paper_ids=?, paper_titles=?, presenting_author=?, payment_amount=?, payment_currency=?, payment_status=?,
-             identity_proof_type=?, identity_proof_number=?, institution_id_number=?, department=?, updated_at=? WHERE id=?`,
+             identity_proof_type=?, identity_proof_number=?, institution_id_number=?, department=?,
+             badge_number = COALESCE(badge_number, ?),
+             photo_b64 = CASE WHEN ? != '' THEN ? ELSE photo_b64 END,
+             updated_at=? WHERE id=?`,
           [
             tier.key,
             tier.category,
@@ -140,6 +149,9 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
             identityProofNumber,
             institutionIdNumber,
             department || null,
+            badgeNumber,
+            photoB64,
+            photoB64,
             now(),
             existing.id,
           ]
@@ -149,6 +161,7 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
         await run(
           `UPDATE conference_registrations SET category_key=?, category_label=?, residency=?, ieee_member=?, ieee_number=?, affiliation=?, designation=?, country=?,
              paper_ids=?, paper_titles=?, presenting_author=?, payment_amount=?, payment_currency=?, payment_status=?,
+             badge_number = COALESCE(badge_number, ?),
              admin_notes = COALESCE(admin_notes, '') || ?, updated_at=? WHERE id=?`,
           [
             tier.key,
@@ -165,12 +178,22 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
             amount,
             currency,
             amount > 0 ? "unpaid" : "not_required",
+            badgeNumber,
             meta,
             now(),
             existing.id,
           ]
         );
       }
+
+      // Sync badge_number and photo to users table
+      await run(
+        `UPDATE users SET badge_number = COALESCE(badge_number, ?),
+                          photo_b64 = CASE WHEN ? != '' THEN ? ELSE photo_b64 END
+          WHERE id = ?`,
+        [badgeNumber, photoB64, photoB64, user.id]
+      ).catch(() => {});
+
       return "Registration updated.";
     }
 
@@ -178,8 +201,8 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
       await run(
         `INSERT INTO conference_registrations (category_key, category_label, residency, ieee_member, ieee_number, affiliation, designation, country,
            paper_ids, paper_titles, presenting_author, payment_amount, payment_currency, payment_status,
-           identity_proof_type, identity_proof_number, institution_id_number, department, updated_at, id, user_id, status, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?)`,
+           identity_proof_type, identity_proof_number, institution_id_number, department, badge_number, photo_b64, updated_at, id, user_id, status, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?)`,
         [
           tier.key,
           tier.category,
@@ -199,6 +222,8 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
           identityProofNumber,
           institutionIdNumber,
           department || null,
+          badgeNumber,
+          photoB64 || null,
           now(),
           newId(),
           user.id,
@@ -235,6 +260,15 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
         ]
       );
     }
+
+    // Sync to users
+    await run(
+      `UPDATE users SET badge_number = COALESCE(badge_number, ?),
+                        photo_b64 = CASE WHEN ? != '' THEN ? ELSE photo_b64 END
+        WHERE id = ?`,
+      [badgeNumber, photoB64, photoB64, user.id]
+    ).catch(() => {});
+
     await notify("conference_registered", {
       to: user.email,
       name: user.name,
@@ -247,4 +281,34 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
     });
     return "Registration saved. Complete the payment to confirm it.";
   }, "/dashboard");
+}
+
+/**
+ * Admin action to upload or update a delegate's ID card photo
+ */
+export async function adminUpdateDelegatePhotoAction(fd: FormData) {
+  const back = "/admin/conference";
+  await requireAdmin(back);
+  return guarded(back, async () => {
+    const regId = str(fd, "registration_id", 100);
+    const photoB64 = str(fd, "photo_b64", 2_000_000).trim();
+    if (!regId) throw new PortalError("Registration ID is required.");
+    if (!photoB64) throw new PortalError("Please select a photo to upload.");
+
+    await ensureIdCardColumns();
+    const reg = await first<{ id: string; user_id: string }>(
+      "SELECT id, user_id FROM conference_registrations WHERE id = ?",
+      [regId]
+    );
+    if (!reg) throw new PortalError("Registration record not found.");
+
+    await run("UPDATE conference_registrations SET photo_b64 = ?, updated_at = ? WHERE id = ?", [
+      photoB64,
+      now(),
+      regId,
+    ]);
+    await run("UPDATE users SET photo_b64 = ? WHERE id = ?", [photoB64, reg.user_id]);
+
+    return "Delegate ID card photo updated successfully.";
+  });
 }
