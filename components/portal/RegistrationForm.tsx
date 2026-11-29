@@ -6,6 +6,7 @@ import { isEarlyBird, priceNow } from "@/lib/pricing";
 import SubmitButton from "@/components/portal/SubmitButton";
 import { Field, inputCls, labelCls } from "@/components/portal/ui";
 import { ShieldCheck, Award, Building, FileText, Camera, Check, Upload, User, Sparkles } from "lucide-react";
+import { PhotoCropperModal } from "./PhotoCropperModal";
 
 export interface FeeTier {
   key: string;
@@ -110,7 +111,9 @@ export function RegistrationForm({ user, fees, reg, locked, open, earlyBird, act
 
   const displayBadgeNum = reg?.badge_number || "ICE28-XXXXX";
 
-  // Handles photo selection, face centering, and compression
+  const [rawCropSrc, setRawCropSrc] = useState<string | null>(null);
+
+  // Handles photo selection and opens interactive drag/zoom cropper
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -122,33 +125,10 @@ export function RegistrationForm({ user, fees, reg, locked, open, earlyBird, act
 
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        // Crop & scale to 3:4 portrait (360 x 480)
-        const canvas = document.createElement("canvas");
-        const targetW = 360;
-        const targetH = 480;
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext("2d")!;
-
-        const scale = Math.max(targetW / img.width, targetH / img.height);
-        const w = img.width * scale;
-        const h = img.height * scale;
-        const x = (targetW - w) / 2;
-        const y = (targetH - h) / 2;
-
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, targetW, targetH);
-        ctx.drawImage(img, x, y, w, h);
-
-        const compressed = canvas.toDataURL("image/jpeg", 0.88);
-        setPhotoB64(compressed);
-        setPhotoPreview(compressed);
-      };
-      img.src = ev.target?.result as string;
+      setRawCropSrc(ev.target?.result as string);
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
   return (
@@ -648,6 +628,19 @@ export function RegistrationForm({ user, fees, reg, locked, open, earlyBird, act
         <p className="text-sm font-medium text-slate-600 bg-slate-100 p-3 rounded-xl text-center">
           Your registration is confirmed. Contact the secretariat for any modifications.
         </p>
+      )}
+
+      {rawCropSrc && (
+        <PhotoCropperModal
+          imageSrc={rawCropSrc}
+          title="Crop & Adjust Delegate Badge Photo"
+          onCrop={(cropped) => {
+            setPhotoB64(cropped);
+            setPhotoPreview(cropped);
+            setRawCropSrc(null);
+          }}
+          onClose={() => setRawCropSrc(null)}
+        />
       )}
     </form>
   );

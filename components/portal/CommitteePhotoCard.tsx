@@ -4,6 +4,7 @@ import React, { useState, useTransition } from "react";
 import type { CommitteeMemberRow } from "@/lib/committee/types";
 import { Award, Camera, Upload, CheckCircle2, User, RefreshCw, X, Download } from "lucide-react";
 import { memberUpdateCommitteePhotoAction } from "@/app/actions/committee";
+import { PhotoCropperModal } from "./PhotoCropperModal";
 
 interface CommitteePhotoCardProps {
   roles: CommitteeMemberRow[];
@@ -20,34 +21,28 @@ export function CommitteePhotoCard({ roles, userEmail }: CommitteePhotoCardProps
   const [successMsg, setSuccessMsg] = useState<string>("");
   const [isPending, startTransition] = useTransition();
 
+  const [rawCropSrc, setRawCropSrc] = useState<string | null>(null);
+
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!file.type.startsWith("image/")) {
+      alert("Please upload an image file (JPEG or PNG).");
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const targetW = 360;
-        const targetH = 480;
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext("2d")!;
-        const scale = Math.max(targetW / img.width, targetH / img.height);
-        const w = img.width * scale;
-        const h = img.height * scale;
-        const x = (targetW - w) / 2;
-        const y = (targetH - h) / 2;
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, targetW, targetH);
-        ctx.drawImage(img, x, y, w, h);
-        const comp = canvas.toDataURL("image/jpeg", 0.9);
-        setNewPhotoB64(comp);
-      };
-      img.src = ev.target?.result as string;
+      setRawCropSrc(ev.target?.result as string);
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
+  };
+
+  const handleCropComplete = (croppedB64: string) => {
+    setNewPhotoB64(croppedB64);
+    setRawCropSrc(null);
   };
 
   const handleSavePhoto = () => {
@@ -236,6 +231,15 @@ export function CommitteePhotoCard({ roles, userEmail }: CommitteePhotoCardProps
             </div>
           </div>
         </div>
+      )}
+
+      {rawCropSrc && (
+        <PhotoCropperModal
+          imageSrc={rawCropSrc}
+          title="Crop & Adjust Committee Badge Photo"
+          onCrop={handleCropComplete}
+          onClose={() => setRawCropSrc(null)}
+        />
       )}
     </div>
   );

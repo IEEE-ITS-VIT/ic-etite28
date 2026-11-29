@@ -15,12 +15,14 @@ import {
   User,
   Download,
   RefreshCw,
+  Printer,
 } from "lucide-react";
 import {
   importCommitteeMembersAction,
   adminSaveCommitteeMemberAction,
   adminDeleteCommitteeMemberAction,
 } from "@/app/actions/committee";
+import { PhotoCropperModal } from "@/components/portal/PhotoCropperModal";
 
 interface CommitteeManagerProps {
   initialMembers: CommitteeMemberRow[];
@@ -45,6 +47,7 @@ export function CommitteeManager({ initialMembers }: CommitteeManagerProps) {
   // Photo Update Modal state
   const [photoUpdateTarget, setPhotoUpdateTarget] = useState<CommitteeMemberRow | null>(null);
   const [newPhotoB64, setNewPhotoB64] = useState<string>("");
+  const [rawCropTarget, setRawCropTarget] = useState<{ src: string; mode: "modal" | "photo" } | null>(null);
 
   // Unique committee list for filter
   const committeeNames = Array.from(new Set(members.map((m) => m.committee_name))).filter(Boolean);
@@ -154,31 +157,17 @@ export function CommitteeManager({ initialMembers }: CommitteeManagerProps) {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!file.type.startsWith("image/")) {
+      alert("Please upload a portrait image file (JPEG or PNG).");
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const targetW = 360;
-        const targetH = 480;
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext("2d")!;
-        const scale = Math.max(targetW / img.width, targetH / img.height);
-        const w = img.width * scale;
-        const h = img.height * scale;
-        const x = (targetW - w) / 2;
-        const y = (targetH - h) / 2;
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, targetW, targetH);
-        ctx.drawImage(img, x, y, w, h);
-        const comp = canvas.toDataURL("image/jpeg", 0.9);
-        if (target === "modal") setModalPhotoB64(comp);
-        else setNewPhotoB64(comp);
-      };
-      img.src = ev.target?.result as string;
+      setRawCropTarget({ src: ev.target?.result as string, mode: target });
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
   const handleSaveModalMember = (e: React.FormEvent<HTMLFormElement>) => {
@@ -465,6 +454,11 @@ export function CommitteeManager({ initialMembers }: CommitteeManagerProps) {
                   <td className="py-3 px-4">
                     <div className="font-extrabold text-slate-900">{m.name}</div>
                     <div className="text-[11px] text-slate-500">{m.email}</div>
+                    <div className="mt-1">
+                      <span className="font-mono text-[10px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+                        {m.badge_number || "ICE28-OC-PENDING"}
+                      </span>
+                    </div>
                   </td>
                   <td className="py-3 px-4">
                     <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
@@ -491,6 +485,16 @@ export function CommitteeManager({ initialMembers }: CommitteeManagerProps) {
                   </td>
                   <td className="py-3 px-4 text-right">
                     <div className="flex items-center justify-end gap-1.5">
+                      <a
+                        href={`/api/admin/id-cards?id=${m.id}&download=pdf`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-blue-300 bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-800 hover:bg-blue-100 transition-colors"
+                        title="Print Official Organizing Committee ID Card (PDF)"
+                      >
+                        <Printer className="h-3 w-3" />
+                        Print ID
+                      </a>
                       <button
                         type="button"
                         onClick={() => {
@@ -739,6 +743,23 @@ export function CommitteeManager({ initialMembers }: CommitteeManagerProps) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ─── Interactive Photo Cropper Modal ─── */}
+      {rawCropTarget && (
+        <PhotoCropperModal
+          imageSrc={rawCropTarget.src}
+          title="Crop & Adjust Committee Member Photo"
+          onCrop={(cropped) => {
+            if (rawCropTarget.mode === "modal") {
+              setModalPhotoB64(cropped);
+            } else {
+              setNewPhotoB64(cropped);
+            }
+            setRawCropTarget(null);
+          }}
+          onClose={() => setRawCropTarget(null)}
+        />
       )}
     </div>
   );

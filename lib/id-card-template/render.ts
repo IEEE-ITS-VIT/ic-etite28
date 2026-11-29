@@ -33,40 +33,42 @@ export async function renderIdCardPdf(
   doc.setTitle(`ID Badge - ${toWinAnsi(badge.name || "Delegate")}`);
   doc.setCreator("ic-ETITE'28 Conference Badging System");
 
-  let page: PDFPage;
+  let page: PDFPage | null = null;
   let pageWidth = 288; // 4 inches (72 dpi)
   let pageHeight = 432; // 6 inches (72 dpi)
 
   // 1. Template Background Layer
   if (tplRow?.file_b64) {
-    const rawBytes = Buffer.from(tplRow.file_b64, "base64");
-    if (tplRow.mime === "application/pdf") {
-      const baseDoc = await PDFDocument.load(rawBytes);
-      const [copiedPage] = await doc.copyPages(baseDoc, [0]);
-      page = doc.addPage(copiedPage);
-      const size = page.getSize();
-      pageWidth = size.width;
-      pageHeight = size.height;
-    } else {
-      page = doc.addPage([tplRow.width || pageWidth, tplRow.height || pageHeight]);
-      pageWidth = page.getWidth();
-      pageHeight = page.getHeight();
-      try {
-        const img =
-          tplRow.mime === "image/png"
-            ? await doc.embedPng(rawBytes)
-            : await doc.embedJpg(rawBytes);
+    try {
+      const cleanB64 = tplRow.file_b64.replace(/^data:[^;]+;base64,/, "").trim();
+      const rawBytes = Buffer.from(cleanB64, "base64");
+      if (tplRow.mime === "application/pdf") {
+        const baseDoc = await PDFDocument.load(rawBytes);
+        const [copiedPage] = await doc.copyPages(baseDoc, [0]);
+        page = doc.addPage(copiedPage);
+        const size = page.getSize();
+        pageWidth = size.width;
+        pageHeight = size.height;
+      } else {
+        page = doc.addPage([tplRow.width || pageWidth, tplRow.height || pageHeight]);
+        pageWidth = page.getWidth();
+        pageHeight = page.getHeight();
+        const isPng = tplRow.mime === "image/png" || cleanB64.startsWith("iVBORw");
+        const img = isPng ? await doc.embedPng(rawBytes) : await doc.embedJpg(rawBytes);
         page.drawImage(img, {
           x: 0,
           y: 0,
           width: pageWidth,
           height: pageHeight,
         });
-      } catch (err) {
-        console.error("Failed to embed ID card template background:", err);
       }
+    } catch (err) {
+      console.error("Failed to embed custom ID card template background, using default:", err);
+      page = null;
     }
-  } else {
+  }
+
+  if (!page) {
     // Default Institutional Badge Background
     page = doc.addPage([pageWidth, pageHeight]);
     // White background
@@ -129,16 +131,14 @@ export async function renderIdCardPdf(
         const photoY = py - boxH / 2;
 
         let embedded = false;
-        if (badge.photoB64) {
+        const photoSource = badge.photoB64 || (badge.photoUrl?.startsWith("data:") ? badge.photoUrl : null);
+        if (photoSource) {
           try {
-            const cleanB64 = badge.photoB64.replace(/^data:image\/\w+;base64,/, "");
+            const cleanB64 = photoSource.replace(/^data:[^;]+;base64,/, "").trim();
             const photoBytes = Buffer.from(cleanB64, "base64");
-            const photoImg =
-              badge.photoB64.includes("image/png") || cleanB64.startsWith("iVBORw")
-                ? await doc.embedPng(photoBytes)
-                : await doc.embedJpg(photoBytes);
+            const isPng = photoSource.includes("image/png") || cleanB64.startsWith("iVBORw");
+            const photoImg = isPng ? await doc.embedPng(photoBytes) : await doc.embedJpg(photoBytes);
 
-            // Draw photo with border
             page.drawImage(photoImg, {
               x: photoX,
               y: photoY,
@@ -151,19 +151,16 @@ export async function renderIdCardPdf(
           }
         }
 
-        // Photo frame border
-        page.drawRectangle({
-          x: photoX,
-          y: photoY,
-          width: boxW,
-          height: boxH,
-          borderWidth: 1.5,
-          borderColor: rgb(0, 33 / 255, 71 / 255),
-          color: embedded ? undefined : rgb(0.92, 0.94, 0.97),
-        });
-
+        // Photo frame background and border
         if (!embedded) {
-          const placeholder = "PASSPORT PHOTO";
+          page.drawRectangle({
+            x: photoX,
+            y: photoY,
+            width: boxW,
+            height: boxH,
+            color: rgb(0.92, 0.94, 0.97),
+          });
+          const placeholder = "PORTRAIT PHOTO";
           const tw = font.widthOfTextAtSize(placeholder, 8);
           page.drawText(placeholder, {
             x: photoX + (boxW - tw) / 2,
@@ -173,6 +170,15 @@ export async function renderIdCardPdf(
             color: rgb(0.5, 0.55, 0.65),
           });
         }
+
+        page.drawRectangle({
+          x: photoX,
+          y: photoY,
+          width: boxW,
+          height: boxH,
+          borderWidth: 1.5,
+          borderColor: rgb(0, 33 / 255, 71 / 255),
+        });
         break;
       }
 
@@ -258,11 +264,9 @@ export async function renderIdCardPdf(
       }
 
       case "events": {
-        // "it should have out of 3 how many he registered event names can be adjusted using drag and drop feature"
-        // "if user registered for 3 check att time of printing card and give 3 event names ,else one give for 1 like that"
         const events = badge.registeredEvents || [];
         const eventLabels = events.map((e) => e.name);
-        const fontSize = field.fontSize || 9;
+        const fontSize = Math.min(field.fontSize || 9, 10);
         const boldFont = await doc.embedFont(StandardFonts.HelveticaBold);
 
         if (eventLabels.length > 0) {
@@ -270,7 +274,6 @@ export async function renderIdCardPdf(
           const pillHeight = 16;
           const spacing = 4;
 
-          // Calculate total width of all pills
           const pillWidths = eventLabels.map(
             (label) => boldFont.widthOfTextAtSize(toWinAnsi(label), fontSize) + pillPaddingX * 2
           );
@@ -283,9 +286,10 @@ export async function renderIdCardPdf(
               ? px - totalW
               : px;
 
+          startPillX = Math.max(8, Math.min(startPillX, pageWidth - totalW - 8));
+
           eventLabels.forEach((label, idx) => {
             const w = pillWidths[idx];
-            // Event pill box
             page.drawRectangle({
               x: startPillX,
               y: py - pillHeight / 2,
@@ -296,15 +300,13 @@ export async function renderIdCardPdf(
               borderWidth: 0.8,
             });
 
-            // Text inside pill
             const textStr = toWinAnsi(label);
-            const textW = boldFont.widthOfTextAtSize(textStr, fontSize);
             page.drawText(textStr, {
-              x: startPillX + (w - textW) / 2,
+              x: startPillX + pillPaddingX,
               y: py - fontSize / 2 + 1,
               size: fontSize,
               font: boldFont,
-              color: rgb(0.05, 0.3, 0.65),
+              color: rgb(0.04, 0.28, 0.58),
             });
 
             startPillX += w + spacing;

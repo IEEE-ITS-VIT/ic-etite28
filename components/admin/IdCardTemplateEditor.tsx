@@ -30,6 +30,7 @@ import {
   deleteIdCardCanvasTemplateAction,
 } from "@/app/actions/id-card-template";
 import { adminUpdateDelegatePhotoAction } from "@/app/actions/registrations";
+import { PhotoCropperModal } from "@/components/portal/PhotoCropperModal";
 
 interface DelegateDirectoryItem {
   id: string;
@@ -73,34 +74,51 @@ export function IdCardTemplateEditor({
   // Photo editing modal state
   const [photoEditDelegate, setPhotoEditDelegate] = useState<DelegateBadgeData | null>(null);
   const [newPhotoB64, setNewPhotoB64] = useState<string>("");
+  const [rawCropSrc, setRawCropSrc] = useState<string | null>(null);
   const [isPhotoUpdating, startPhotoTransition] = useTransition();
 
-  // Batch print cutoff state
-  const [cutoffDateTime, setCutoffDateTime] = useState<string>(() => {
+  // Batch print date range & scope state
+  const [fromDateTime, setFromDateTime] = useState<string>("");
+  const [toDateTime, setToDateTime] = useState<string>(() => {
     const d = new Date();
     d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
     return d.toISOString().slice(0, 16);
   });
-  const [cutoffStatus, setCutoffStatus] = useState<"all" | "confirmed" | "paid">("all");
-  const [cutoffCount, setCutoffCount] = useState<number | null>(null);
-  const [cutoffLoading, setCutoffLoading] = useState<boolean>(false);
+  const [batchScope, setBatchScope] = useState<"all" | "delegates" | "committee">("all");
+  const [batchStatus, setBatchStatus] = useState<"all" | "confirmed" | "paid">("all");
+  const [batchCount, setBatchCount] = useState<number | null>(null);
+  const [batchDelegateCount, setBatchDelegateCount] = useState<number>(0);
+  const [batchCommitteeCount, setBatchCommitteeCount] = useState<number>(0);
+  const [batchLoading, setBatchLoading] = useState<boolean>(false);
 
   useEffect(() => {
     let ignore = false;
-    setCutoffLoading(true);
-    fetch(`/api/admin/id-cards/bulk?cutoff=${encodeURIComponent(cutoffDateTime)}&status=${cutoffStatus}&count_only=true`)
+    setBatchLoading(true);
+    const params = new URLSearchParams({
+      count_only: "true",
+      scope: batchScope,
+      status: batchStatus,
+    });
+    if (fromDateTime) params.set("from", fromDateTime);
+    if (toDateTime) params.set("to", toDateTime);
+
+    fetch(`/api/admin/id-cards/bulk?${params.toString()}`)
       .then((r) => r.json())
       .then((data) => {
-        if (!ignore && data.ok) setCutoffCount(data.count);
+        if (!ignore && data.ok) {
+          setBatchCount(data.count ?? 0);
+          setBatchDelegateCount(data.delegateCount ?? 0);
+          setBatchCommitteeCount(data.committeeCount ?? 0);
+        }
       })
       .catch(() => {})
       .finally(() => {
-        if (!ignore) setCutoffLoading(false);
+        if (!ignore) setBatchLoading(false);
       });
     return () => {
       ignore = true;
     };
-  }, [cutoffDateTime, cutoffStatus]);
+  }, [fromDateTime, toDateTime, batchScope, batchStatus]);
 
   // ─────────────────────────────────────────────────────────────
   // TEMPLATE DESIGNER STATE
@@ -232,31 +250,17 @@ export function IdCardTemplateEditor({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!file.type.startsWith("image/")) {
+      alert("Please upload an image file (JPEG or PNG).");
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const targetW = 360;
-        const targetH = 480;
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext("2d")!;
-        const scale = Math.max(targetW / img.width, targetH / img.height);
-        const w = img.width * scale;
-        const h = img.height * scale;
-        const x = (targetW - w) / 2;
-        const y = (targetH - h) / 2;
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, targetW, targetH);
-        ctx.drawImage(img, x, y, w, h);
-
-        const comp = canvas.toDataURL("image/jpeg", 0.9);
-        setNewPhotoB64(comp);
-      };
-      img.src = ev.target?.result as string;
+      setRawCropSrc(ev.target?.result as string);
     };
     reader.readAsDataURL(file);
+    e.target.value = "";
   };
 
   const handleSavePhoto = () => {
@@ -721,60 +725,99 @@ export function IdCardTemplateEditor({
             </div>
           )}
 
-          {/* ─── Batch Print Badges Before Cutoff Date & Time ─── */}
+          {/* ─── Consolidated Batch Print Badges (From - To Date & Time Range) ─── */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                   <Printer className="h-5 w-5 text-brand-primary" />
-                  Batch ID Card Printing (Before Date &amp; Time Cutoff)
+                  Consolidated Batch ID Badge Generation (From – To Date &amp; Time Range)
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Set a registration cutoff date and time to consolidate all registered delegate badges into a single multi-page printable PDF.
+                  Filter by date/time range, badge scope (Delegates, Organizing Committee, or All), and status to generate a single consolidated multi-page PDF.
                 </p>
               </div>
 
-              {cutoffCount != null && (
-                <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
-                  {cutoffLoading ? "Counting…" : `${cutoffCount} Delegates Found`}
-                </span>
+              {batchCount != null && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+                    {batchLoading ? "Counting…" : `${batchCount} Badges Found`}
+                  </span>
+                  {!batchLoading && batchCount > 0 && (
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      ({batchDelegateCount} Delegates · {batchCommitteeCount} Committee)
+                    </span>
+                  )}
+                </div>
               )}
             </div>
 
             <div className="grid gap-3 sm:grid-cols-12 items-end">
-              <div className="sm:col-span-5">
+              <div className="sm:col-span-3">
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Registration Cutoff Date &amp; Time
+                  From Date &amp; Time (Optional)
                 </label>
                 <input
                   type="datetime-local"
-                  value={cutoffDateTime}
-                  onChange={(e) => setCutoffDateTime(e.target.value)}
+                  value={fromDateTime}
+                  onChange={(e) => setFromDateTime(e.target.value)}
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#002147] focus:outline-none"
                 />
               </div>
 
-              <div className="sm:col-span-4">
+              <div className="sm:col-span-3">
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Registration Filter
+                  To Date &amp; Time Cutoff *
+                </label>
+                <input
+                  type="datetime-local"
+                  value={toDateTime}
+                  onChange={(e) => setToDateTime(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#002147] focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Scope
                 </label>
                 <select
-                  value={cutoffStatus}
-                  onChange={(e) => setCutoffStatus(e.target.value as "all" | "confirmed" | "paid")}
+                  value={batchScope}
+                  onChange={(e) => setBatchScope(e.target.value as "all" | "delegates" | "committee")}
                   className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#002147] focus:outline-none"
                 >
-                  <option value="all">All Active Registrations</option>
+                  <option value="all">All (Delegates + Committee)</option>
+                  <option value="delegates">Delegates Only</option>
+                  <option value="committee">Organizing Committee Only</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Status Filter
+                </label>
+                <select
+                  value={batchStatus}
+                  onChange={(e) => setBatchStatus(e.target.value as "all" | "confirmed" | "paid")}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#002147] focus:outline-none"
+                >
+                  <option value="all">All Active</option>
                   <option value="confirmed">Confirmed Only</option>
                   <option value="paid">Paid &amp; Waived Only</option>
                 </select>
               </div>
 
-              <div className="sm:col-span-3">
+              <div className="sm:col-span-2">
                 <a
-                  href={`/api/admin/id-cards/bulk?cutoff=${encodeURIComponent(cutoffDateTime)}&status=${cutoffStatus}`}
-                  download={`badges-batch-until-${cutoffDateTime.replace(/[^0-9]/g, "-")}.pdf`}
-                  className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#002147] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#002147]/90 transition-all ${
-                    cutoffCount === 0 ? "opacity-50 pointer-events-none" : ""
+                  href={`/api/admin/id-cards/bulk?${new URLSearchParams({
+                    ...(fromDateTime ? { from: fromDateTime } : {}),
+                    ...(toDateTime ? { to: toDateTime } : {}),
+                    scope: batchScope,
+                    status: batchStatus,
+                  }).toString()}`}
+                  download={`badges-batch-${batchScope}.pdf`}
+                  className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#002147] px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#002147]/90 transition-all ${
+                    batchCount === 0 || batchLoading ? "opacity-50 pointer-events-none" : ""
                   }`}
                 >
                   <Download className="h-4 w-4" />
@@ -1372,6 +1415,19 @@ export function IdCardTemplateEditor({
             </div>
           </div>
         </div>
+      )}
+
+      {/* ─── Interactive Photo Cropper Modal ─── */}
+      {rawCropSrc && (
+        <PhotoCropperModal
+          imageSrc={rawCropSrc}
+          title="Crop & Adjust Delegate Badge Photo"
+          onCrop={(cropped) => {
+            setNewPhotoB64(cropped);
+            setRawCropSrc(null);
+          }}
+          onClose={() => setRawCropSrc(null)}
+        />
       )}
     </div>
   );

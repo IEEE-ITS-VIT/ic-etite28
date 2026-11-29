@@ -1,5 +1,6 @@
 import "server-only";
 import { all, run } from "@/lib/db";
+import { generateBadgeNumber } from "@/lib/barcode";
 import type { CommitteeMemberRow } from "./types";
 
 let committeeColumnsEnsured = false;
@@ -15,6 +16,7 @@ export async function ensureCommitteeColumns() {
       position_held  TEXT NOT NULL,
       affiliation    TEXT,
       department     TEXT,
+      badge_number   TEXT,
       photo_b64      TEXT,
       photo_url      TEXT,
       display_order  INTEGER DEFAULT 0,
@@ -23,9 +25,21 @@ export async function ensureCommitteeColumns() {
       updated_at     TEXT NOT NULL
     )`).catch(() => {});
 
+    await run("ALTER TABLE committee_members ADD COLUMN badge_number TEXT").catch(() => {});
     await run("CREATE INDEX IF NOT EXISTS idx_committee_email ON committee_members(email)").catch(() => {});
     await run("CREATE INDEX IF NOT EXISTS idx_committee_user_id ON committee_members(user_id)").catch(() => {});
     await run("CREATE INDEX IF NOT EXISTS idx_committee_name ON committee_members(committee_name)").catch(() => {});
+    await run("CREATE INDEX IF NOT EXISTS idx_committee_badge ON committee_members(badge_number)").catch(() => {});
+
+    // Ensure any existing committee members without a badge number receive their unique ID
+    const unbadged = await all<{ id: string }>(
+      "SELECT id FROM committee_members WHERE badge_number IS NULL OR badge_number = ''"
+    ).catch(() => []);
+
+    for (const row of unbadged) {
+      const bNum = generateBadgeNumber("ICE28-OC");
+      await run("UPDATE committee_members SET badge_number = ? WHERE id = ?", [bNum, row.id]).catch(() => {});
+    }
 
     committeeColumnsEnsured = true;
   } catch {

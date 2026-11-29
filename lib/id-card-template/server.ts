@@ -132,8 +132,63 @@ export async function getDelegateBadgeData(lookupQuery: string): Promise<Delegat
     [q, q, q, q]
   );
 
-  // If not found in conference_registrations, check users directly
+  // If not found in conference_registrations, check committee_members
   if (!reg) {
+    const com = await first<{
+      id: string;
+      name: string;
+      email: string;
+      committee_name: string;
+      position_held: string;
+      affiliation?: string | null;
+      department?: string | null;
+      badge_number?: string | null;
+      photo_b64?: string | null;
+      photo_url?: string | null;
+      user_id?: string | null;
+    }>(
+      `SELECT id, name, email, committee_name, position_held, affiliation, department, badge_number, photo_b64, photo_url, user_id
+         FROM committee_members
+        WHERE badge_number = ? OR id = ? OR lower(email) = lower(?) OR user_id = ?
+        LIMIT 1`,
+      [q, q, q, q]
+    ).catch(() => null);
+
+    if (com) {
+      let bNum = com.badge_number;
+      if (!bNum) {
+        bNum = generateBadgeNumber("ICE28-OC");
+        await run("UPDATE committee_members SET badge_number = ? WHERE id = ?", [bNum, com.id]).catch(() => {});
+        if (com.user_id) {
+          await run("UPDATE users SET badge_number = ? WHERE id = ?", [bNum, com.user_id]).catch(() => {});
+        }
+      }
+
+      const events = com.user_id ? await getUserRegisteredEvents(com.user_id) : [];
+      const formattedEvents = [
+        { id: "icetite" as const, name: "ic-ETITE'28", tag: "Organizing Committee" },
+        ...events.filter((e) => e.id !== "icetite"),
+      ];
+
+      return {
+        id: com.id,
+        userId: com.user_id || com.id,
+        name: com.name,
+        email: com.email,
+        phone: null,
+        category: `${com.position_held} · ${com.committee_name}`,
+        affiliation: com.affiliation || "Vellore Institute of Technology",
+        department: com.department,
+        designation: com.position_held,
+        country: "India",
+        badgeNumber: bNum,
+        photoUrl: com.photo_url || null,
+        photoB64: com.photo_b64 || null,
+        registeredEvents: formattedEvents,
+      };
+    }
+
+    // Otherwise check users directly
     const user = await first<{
       id: string;
       name: string;

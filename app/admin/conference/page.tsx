@@ -91,7 +91,26 @@ export default async function AdminConferencePage({ searchParams }: { searchPara
           <Empty>No registrations{q ? " match that search" : " yet"}.</Empty>
         ) : (
           <Table head={["Delegate", "Category", "Paper", "Amount", "Update"]}>
-            {rows.map((r) => (
+            {rows.map((r) => {
+              const cleanNote = (r.admin_notes ?? "").replace(/\s*\[ID:[\s\S]*?(?:\]|$)/gi, "").trim();
+
+              // Extract identity metadata if columns were not populated
+              let parsedIdProofType = r.identity_proof_type;
+              let parsedIdProofNum = r.identity_proof_number;
+              let parsedInstId = r.institution_id_number;
+              let parsedDept = r.department;
+
+              if (!parsedIdProofNum && r.admin_notes) {
+                const matchMeta = /\[ID:\s*([^0-9|]+)?\s*([0-9a-zA-Z\-_/]+)(?:\s*\|\s*Reg\/Emp:\s*([^|\]]+))?(?:\s*\|\s*Dept:\s*([^\]]*))?\]?/i.exec(r.admin_notes);
+                if (matchMeta) {
+                  parsedIdProofType = matchMeta[1]?.trim() || parsedIdProofType || "Identity Proof";
+                  parsedIdProofNum = matchMeta[2]?.trim() || parsedIdProofNum;
+                  parsedInstId = matchMeta[3]?.trim() || parsedInstId;
+                  parsedDept = matchMeta[4]?.trim() || parsedDept;
+                }
+              }
+
+              return (
               <tr key={r.id} id={`r-${r.id}`} className="scroll-mt-28">
                 <Td>
                   <div className="flex items-start gap-2.5">
@@ -129,20 +148,30 @@ export default async function AdminConferencePage({ searchParams }: { searchPara
                 <Td>
                   <div className="font-semibold text-slate-800">{r.category_label}</div>
                   <div className="text-xs text-slate-500">
-                    {r.residency === "foreign" ? "Foreign" : "Indian"}
+                    {r.residency === "foreign" ? "Foreign delegate (USD)" : "Indian delegate (INR)"}
                     {r.ieee_member ? ` · IEEE ${r.ieee_number ?? ""}` : ""}
                   </div>
-                  {(r.identity_proof_number || r.institution_id_number) && (
-                    <div className="mt-1 text-[11px] text-slate-600 bg-slate-50 rounded px-1.5 py-0.5 border border-slate-200">
-                      {r.identity_proof_number && (
-                        <div>
-                          <span className="font-semibold text-slate-700">{r.identity_proof_type || "ID"}:</span> {r.identity_proof_number}
+                  {(parsedIdProofNum || parsedInstId) && (
+                    <div className="mt-1.5 space-y-1 rounded-lg bg-slate-50 p-2 text-[11px] text-slate-700 border border-slate-200">
+                      {parsedIdProofNum && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-500 uppercase text-[10px] tracking-wider">
+                            {parsedIdProofType || (r.residency === "foreign" ? "Passport" : "Govt ID")}:
+                          </span>
+                          <span className="font-mono font-bold text-slate-900 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                            {parsedIdProofNum}
+                          </span>
                         </div>
                       )}
-                      {r.institution_id_number && (
-                        <div>
-                          <span className="font-semibold text-slate-700">Reg/Emp ID:</span> {r.institution_id_number}
-                          {r.department ? ` (${r.department})` : ""}
+                      {parsedInstId && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-slate-500 uppercase text-[10px] tracking-wider">Reg / Emp ID:</span>
+                          <span className="font-mono font-bold text-slate-800 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                            {parsedInstId}
+                          </span>
+                          {parsedDept && (
+                            <span className="text-[10px] text-slate-500 font-medium">({parsedDept})</span>
+                          )}
                         </div>
                       )}
                     </div>
@@ -186,7 +215,7 @@ export default async function AdminConferencePage({ searchParams }: { searchPara
                     )}
                     <input name="payment_ref" defaultValue={r.payment_ref ?? ""} placeholder="Ref / UTR" className={small} />
                     <input name="payment_link" type="url" defaultValue={r.payment_link ?? ""} placeholder="Payment link" className={small} />
-                    <input name="admin_notes" defaultValue={r.admin_notes ?? ""} placeholder="Internal note" className={`${small} col-span-2`} />
+                    <input name="admin_notes" defaultValue={cleanNote} placeholder="Internal note" className={`${small} col-span-2`} />
                     <div className="col-span-2 flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
                       <div className="flex items-center gap-2">
                         <SubmitButton className={btnSecondary} pendingText="…">
@@ -258,7 +287,8 @@ export default async function AdminConferencePage({ searchParams }: { searchPara
                   )}
                 </Td>
               </tr>
-            ))}
+              );
+            })}
           </Table>
         )}
       </Card>

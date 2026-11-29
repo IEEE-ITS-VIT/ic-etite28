@@ -6,6 +6,7 @@ export interface CommitteeMemberRow {
   position_held: string;
   affiliation?: string | null;
   department?: string | null;
+  badge_number?: string | null;
   photo_b64?: string | null;
   photo_url?: string | null;
   display_order?: number;
@@ -21,5 +22,6 @@ export interface CommitteeImportRow {
   position_held: string;
   affiliation?: string;
   department?: string;
+  badge_number?: string;
   photo_b64?: string;
 }

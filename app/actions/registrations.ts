@@ -157,12 +157,10 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
           ]
         );
       } catch {
-        const meta = `\n[ID: ${identityProofType} ${identityProofNumber} | Reg/Emp: ${institutionIdNumber} | Dept: ${department || ""}]`;
         await run(
           `UPDATE conference_registrations SET category_key=?, category_label=?, residency=?, ieee_member=?, ieee_number=?, affiliation=?, designation=?, country=?,
              paper_ids=?, paper_titles=?, presenting_author=?, payment_amount=?, payment_currency=?, payment_status=?,
-             badge_number = COALESCE(badge_number, ?),
-             admin_notes = COALESCE(admin_notes, '') || ?, updated_at=? WHERE id=?`,
+             badge_number = COALESCE(badge_number, ?), updated_at=? WHERE id=?`,
           [
             tier.key,
             tier.category,
@@ -179,7 +177,6 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
             currency,
             amount > 0 ? "unpaid" : "not_required",
             badgeNumber,
-            meta,
             now(),
             existing.id,
           ]
@@ -231,12 +228,11 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
         ]
       );
     } catch {
-      const meta = `[ID: ${identityProofType} ${identityProofNumber} | Reg/Emp: ${institutionIdNumber} | Dept: ${department || ""}]`;
       await run(
         `INSERT INTO conference_registrations (category_key, category_label, residency, ieee_member, ieee_number, affiliation, designation, country,
            paper_ids, paper_titles, presenting_author, payment_amount, payment_currency, payment_status,
-           admin_notes, updated_at, id, user_id, status, created_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?)`,
+           badge_number, updated_at, id, user_id, status, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',?)`,
         [
           tier.key,
           tier.category,
@@ -252,7 +248,7 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
           amount,
           currency,
           amount > 0 ? "unpaid" : "not_required",
-          meta,
+          badgeNumber,
           now(),
           newId(),
           user.id,
