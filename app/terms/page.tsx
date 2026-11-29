@@ -3,6 +3,7 @@ import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
 import { pageMetadata } from "@/lib/seo";
 import { ShieldCheck, Scale, FileText, CheckCircle2, AlertCircle, Building2, HelpCircle } from "lucide-react";
+import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = pageMetadata("/terms", {
   title: "Terms and Conditions | ic-ETITE'28, BOLT 3.0 & TechNext '28",
@@ -10,7 +11,37 @@ export const metadata: Metadata = pageMetadata("/terms", {
     "Official Terms and Conditions governing participation, registration, submissions, and attendance across ic-ETITE'28, BOLT 3.0 Hackathon, and TechNext '28 Expo at VIT Vellore.",
 });
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const { legalContent } = await getSettings();
+
+  if (legalContent?.termsHtml && legalContent.termsHtml.trim()) {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-800">
+        <PageHeader
+          badge="Institutional Legal Framework"
+          title="Terms & Conditions"
+          subtitle="Official policies governing delegate registrations, author submissions, hackathon participation, and exhibition stalls across ic-ETITE'28, BOLT 3.0, and TechNext '28 at Vellore Institute of Technology."
+          breadcrumb="Terms & Conditions"
+          bgImage="/images/frame_.webp"
+        />
+
+        <main className="container-x py-12 sm:py-16">
+          <div className="mx-auto max-w-4xl space-y-8">
+            {legalContent.termsUpdated && (
+              <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Last Updated: {legalContent.termsUpdated}
+              </div>
+            )}
+            <div
+              className="prose prose-slate max-w-none rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm leading-relaxed"
+              dangerouslySetInnerHTML={{ __html: legalContent.termsHtml }}
+            />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <PageHeader

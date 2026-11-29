@@ -3,6 +3,7 @@ import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
 import { pageMetadata } from "@/lib/seo";
 import { Shield, Lock, Eye, Database, FileCheck, UserCheck, HelpCircle, Building } from "lucide-react";
+import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = pageMetadata("/privacy", {
   title: "Privacy Policy | ic-ETITE'28, BOLT 3.0 & TechNext '28",
@@ -10,7 +11,37 @@ export const metadata: Metadata = pageMetadata("/privacy", {
     "Official Privacy Policy detailing data collection, identity verification, photo badging, and data protection practices across ic-ETITE'28, BOLT 3.0, and TechNext '28 at VIT Vellore.",
 });
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const { legalContent } = await getSettings();
+
+  if (legalContent?.privacyHtml && legalContent.privacyHtml.trim()) {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-800">
+        <PageHeader
+          badge="Data Protection & Governance"
+          title="Privacy Policy"
+          subtitle="Institutional data protection practices and compliance governing personal identification, portrait photography, academic submissions, and credentials across ic-ETITE'28, BOLT 3.0, and TechNext '28 at Vellore Institute of Technology."
+          breadcrumb="Privacy Policy"
+          bgImage="/images/frame_.webp"
+        />
+
+        <main className="container-x py-12 sm:py-16">
+          <div className="mx-auto max-w-4xl space-y-8">
+            {legalContent.privacyUpdated && (
+              <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Last Updated: {legalContent.privacyUpdated}
+              </div>
+            )}
+            <div
+              className="prose prose-slate max-w-none rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm leading-relaxed"
+              dangerouslySetInnerHTML={{ __html: legalContent.privacyHtml }}
+            />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
       <PageHeader

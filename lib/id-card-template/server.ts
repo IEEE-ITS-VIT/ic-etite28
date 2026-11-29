@@ -30,8 +30,19 @@ export async function ensureIdCardColumns() {
     await run("ALTER TABLE users ADD COLUMN photo_media_id TEXT").catch(() => {});
     await run("ALTER TABLE users ADD COLUMN photo_b64 TEXT").catch(() => {});
 
+    await run("ALTER TABLE committee_members ADD COLUMN badge_number TEXT").catch(() => {});
+
+    // High-performance scale indexes for instant barcode scan, identity verification and cross-event aggregation
     await run("CREATE INDEX IF NOT EXISTS idx_conf_badge ON conference_registrations(badge_number)").catch(() => {});
+    await run("CREATE INDEX IF NOT EXISTS idx_conf_id_proof ON conference_registrations(identity_proof_number)").catch(() => {});
+    await run("CREATE INDEX IF NOT EXISTS idx_conf_inst_id ON conference_registrations(institution_id_number)").catch(() => {});
+    await run("CREATE INDEX IF NOT EXISTS idx_conf_dept ON conference_registrations(department)").catch(() => {});
     await run("CREATE INDEX IF NOT EXISTS idx_users_badge ON users(badge_number)").catch(() => {});
+    await run("CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone)").catch(() => {});
+    await run("CREATE INDEX IF NOT EXISTS idx_users_name ON users(name)").catch(() => {});
+    await run("CREATE INDEX IF NOT EXISTS idx_committee_badge ON committee_members(badge_number)").catch(() => {});
+    await run("CREATE INDEX IF NOT EXISTS idx_technext_user ON technext_bookings(user_id)").catch(() => {});
+    await run("CREATE INDEX IF NOT EXISTS idx_registrations_user ON registrations(user_id)").catch(() => {});
 
     idCardColumnsEnsured = true;
   } catch {
@@ -106,7 +117,7 @@ export async function getDelegateBadgeData(lookupQuery: string): Promise<Delegat
   const q = lookupQuery.trim();
   if (!q) return null;
 
-  // Try matching by barcode / badge_number first
+  // Try matching by barcode / badge_number / id / identity proof / institution id / user_id / email / phone
   const reg = await first<{
     id: string;
     user_id: string;
@@ -118,18 +129,26 @@ export async function getDelegateBadgeData(lookupQuery: string): Promise<Delegat
     badge_number?: string | null;
     photo_media_id?: string | null;
     photo_b64?: string | null;
+    identity_proof_number?: string | null;
+    institution_id_number?: string | null;
     name: string;
     email: string;
     phone?: string | null;
   }>(
     `SELECT c.id, c.user_id, c.category_label, c.affiliation, c.department, c.designation, c.country,
-            c.badge_number, c.photo_media_id, c.photo_b64,
+            c.badge_number, c.photo_media_id, c.photo_b64, c.identity_proof_number, c.institution_id_number,
             u.name, u.email, u.phone
        FROM conference_registrations c
        JOIN users u ON u.id = c.user_id
-      WHERE c.badge_number = ? OR c.id = ? OR c.user_id = ? OR u.email = ?
+      WHERE c.badge_number = ?
+         OR c.id = ?
+         OR c.identity_proof_number = ?
+         OR c.institution_id_number = ?
+         OR c.user_id = ?
+         OR lower(u.email) = lower(?)
+         OR u.phone = ?
       LIMIT 1`,
-    [q, q, q, q]
+    [q, q, q, q, q, q, q]
   );
 
   // If not found in conference_registrations, check committee_members
@@ -158,9 +177,17 @@ export async function getDelegateBadgeData(lookupQuery: string): Promise<Delegat
       let bNum = com.badge_number;
       if (!bNum) {
         bNum = generateBadgeNumber("ICE28-OC");
-        await run("UPDATE committee_members SET badge_number = ? WHERE id = ?", [bNum, com.id]).catch(() => {});
+        // Scalable concurrency control: atomic conditional update
+        const updateRes = await run(
+          "UPDATE committee_members SET badge_number = ? WHERE id = ? AND (badge_number IS NULL OR badge_number = '')",
+          [bNum, com.id]
+        ).catch(() => null);
+        if (!updateRes || (updateRes as { changes?: number }).changes === 0) {
+          const fresh = await first<{ badge_number: string }>("SELECT badge_number FROM committee_members WHERE id = ?", [com.id]).catch(() => null);
+          if (fresh?.badge_number) bNum = fresh.badge_number;
+        }
         if (com.user_id) {
-          await run("UPDATE users SET badge_number = ? WHERE id = ?", [bNum, com.user_id]).catch(() => {});
+          await run("UPDATE users SET badge_number = ? WHERE id = ? AND (badge_number IS NULL OR badge_number = '')", [bNum, com.user_id]).catch(() => {});
         }
       }
 
@@ -203,16 +230,24 @@ export async function getDelegateBadgeData(lookupQuery: string): Promise<Delegat
     }>(
       `SELECT id, name, email, phone, institution, department, city, badge_number, photo_media_id, photo_b64
          FROM users
-        WHERE badge_number = ? OR id = ? OR email = ?
+        WHERE badge_number = ? OR id = ? OR lower(email) = lower(?) OR phone = ?
         LIMIT 1`,
-      [q, q, q]
+      [q, q, q, q]
     );
 
     if (user) {
       const events = await getUserRegisteredEvents(user.id);
-      const badgeNumber = user.badge_number || generateBadgeNumber("DEL28");
-      if (!user.badge_number) {
-        await run("UPDATE users SET badge_number = ? WHERE id = ?", [badgeNumber, user.id]).catch(() => {});
+      let badgeNumber = user.badge_number;
+      if (!badgeNumber) {
+        badgeNumber = generateBadgeNumber("DEL28");
+        const updateRes = await run(
+          "UPDATE users SET badge_number = ? WHERE id = ? AND (badge_number IS NULL OR badge_number = '')",
+          [badgeNumber, user.id]
+        ).catch(() => null);
+        if (!updateRes || (updateRes as { changes?: number }).changes === 0) {
+          const fresh = await first<{ badge_number: string }>("SELECT badge_number FROM users WHERE id = ?", [user.id]).catch(() => null);
+          if (fresh?.badge_number) badgeNumber = fresh.badge_number;
+        }
       }
 
       return {
@@ -235,12 +270,19 @@ export async function getDelegateBadgeData(lookupQuery: string): Promise<Delegat
     return null;
   }
 
-  // Ensure badge_number is populated
+  // Ensure badge_number is populated with atomic CAS concurrency control
   let badgeNumber = reg.badge_number;
   if (!badgeNumber) {
     badgeNumber = generateBadgeNumber("ICE28");
-    await run("UPDATE conference_registrations SET badge_number = ? WHERE id = ?", [badgeNumber, reg.id]).catch(() => {});
-    await run("UPDATE users SET badge_number = ? WHERE id = ?", [badgeNumber, reg.user_id]).catch(() => {});
+    const updateRes = await run(
+      "UPDATE conference_registrations SET badge_number = ? WHERE id = ? AND (badge_number IS NULL OR badge_number = '')",
+      [badgeNumber, reg.id]
+    ).catch(() => null);
+    if (!updateRes || (updateRes as { changes?: number }).changes === 0) {
+      const fresh = await first<{ badge_number: string }>("SELECT badge_number FROM conference_registrations WHERE id = ?", [reg.id]).catch(() => null);
+      if (fresh?.badge_number) badgeNumber = fresh.badge_number;
+    }
+    await run("UPDATE users SET badge_number = ? WHERE id = ? AND (badge_number IS NULL OR badge_number = '')", [badgeNumber, reg.user_id]).catch(() => {});
   }
 
   const registeredEvents = await getUserRegisteredEvents(reg.user_id);

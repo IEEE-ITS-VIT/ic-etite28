@@ -4,6 +4,7 @@ import {
   saveDatesAction,
   saveFeesAction,
   saveInvoiceTemplateAction,
+  saveLegalContentAction,
   saveLinksAction,
   savePaymentsAction,
   saveSponsorshipAction,
@@ -406,6 +407,61 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
             </div>
           </form>
         </Card>
+
+        <div id="legal">
+          <Card title="Terms & Conditions and Privacy Policy">
+            <form action={saveLegalContentAction} className="space-y-5">
+              <p className="text-sm text-slate-600">
+                Customize the institutional Terms &amp; Conditions and Privacy Policy content across the website. Standard HTML formatting (paragraphs, sections, headings, lists) is supported. Leave blank to display the default institutional policies.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Terms &amp; Conditions — Last Updated Date" hint='e.g. "29 November 2026"'>
+                  <input
+                    name="terms_updated"
+                    defaultValue={s.legalContent?.termsUpdated || "29 November 2026"}
+                    className={small}
+                    placeholder="29 November 2026"
+                  />
+                </Field>
+                <Field label="Privacy Policy — Last Updated Date" hint='e.g. "29 November 2026"'>
+                  <input
+                    name="privacy_updated"
+                    defaultValue={s.legalContent?.privacyUpdated || "29 November 2026"}
+                    className={small}
+                    placeholder="29 November 2026"
+                  />
+                </Field>
+              </div>
+              <Field
+                label="Terms &amp; Conditions — Custom HTML Body"
+                hint="Paste full custom HTML for Terms & Conditions (overrides default text when provided)"
+              >
+                <textarea
+                  name="terms_html"
+                  rows={12}
+                  defaultValue={s.legalContent?.termsHtml || ""}
+                  className={`${small} font-mono`}
+                  placeholder="<section class='space-y-4'>&#10;  <h2 class='text-lg font-bold'>1. Custom Terms</h2>&#10;  <p>Terms content...</p>&#10;</section>"
+                />
+              </Field>
+              <Field
+                label="Privacy Policy — Custom HTML Body"
+                hint="Paste full custom HTML for Privacy Policy (overrides default text when provided)"
+              >
+                <textarea
+                  name="privacy_html"
+                  rows={12}
+                  defaultValue={s.legalContent?.privacyHtml || ""}
+                  className={`${small} font-mono`}
+                  placeholder="<section class='space-y-4'>&#10;  <h2 class='text-lg font-bold'>1. Data Collection</h2>&#10;  <p>Privacy policy content...</p>&#10;</section>"
+                />
+              </Field>
+              <div>
+                <SubmitButton pendingText="Saving…">Save legal content</SubmitButton>
+              </div>
+            </form>
+          </Card>
+        </div>
       </div>
     </PortalPage>
   );

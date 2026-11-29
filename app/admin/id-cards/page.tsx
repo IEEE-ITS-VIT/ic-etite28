@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/auth/session";
-import { all, run } from "@/lib/db";
+import { all, run, first } from "@/lib/db";
 import {
   ensureIdCardColumns,
   getIdCardTemplateRow,
@@ -27,10 +27,13 @@ export default async function IdCardsAdminPage() {
       badge_number?: string | null;
       photo_b64?: string | null;
       photo_media_id?: string | null;
+      identity_proof_number?: string | null;
+      institution_id_number?: string | null;
       name: string;
       email: string;
     }>(
       `SELECT c.id, c.user_id, c.category_label, c.affiliation, c.department, c.badge_number, c.photo_b64, c.photo_media_id,
+              c.identity_proof_number, c.institution_id_number,
               u.name, u.email
          FROM conference_registrations c
          JOIN users u ON u.id = c.user_id
@@ -38,20 +41,27 @@ export default async function IdCardsAdminPage() {
     ),
   ]);
 
-  // Map delegates and ensure badge numbers are assigned
+  // Map delegates and ensure badge numbers are assigned with atomic CAS concurrency control
   const delegates = await Promise.all(
     regRows.map(async (r) => {
       let badgeNumber = r.badge_number;
       if (!badgeNumber) {
         badgeNumber = generateBadgeNumber("ICE28");
-        await run("UPDATE conference_registrations SET badge_number = ? WHERE id = ?", [
-          badgeNumber,
-          r.id,
-        ]).catch(() => {});
-        await run("UPDATE users SET badge_number = ? WHERE id = ?", [
-          badgeNumber,
-          r.user_id,
-        ]).catch(() => {});
+        const updateRes = await run(
+          "UPDATE conference_registrations SET badge_number = ? WHERE id = ? AND (badge_number IS NULL OR badge_number = '')",
+          [badgeNumber, r.id]
+        ).catch(() => null);
+        if (!updateRes || (updateRes as { changes?: number }).changes === 0) {
+          const fresh = await first<{ badge_number: string }>(
+            "SELECT badge_number FROM conference_registrations WHERE id = ?",
+            [r.id]
+          ).catch(() => null);
+          if (fresh?.badge_number) badgeNumber = fresh.badge_number;
+        }
+        await run(
+          "UPDATE users SET badge_number = ? WHERE id = ? AND (badge_number IS NULL OR badge_number = '')",
+          [badgeNumber, r.user_id]
+        ).catch(() => {});
       }
 
       const registeredEvents = await getUserRegisteredEvents(r.user_id);
@@ -67,6 +77,8 @@ export default async function IdCardsAdminPage() {
         badgeNumber,
         photoUrl: r.photo_media_id ? `/api/media/${r.photo_media_id}` : null,
         photoB64: r.photo_b64,
+        identityProofNumber: r.identity_proof_number,
+        institutionIdNumber: r.institution_id_number,
         registeredEvents,
       };
     })

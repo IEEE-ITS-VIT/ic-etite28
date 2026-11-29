@@ -76,6 +76,13 @@ export interface InvoiceTemplate {
   signatory: string;
 }
 
+export interface LegalContent {
+  termsHtml: string;
+  privacyHtml: string;
+  termsUpdated: string;
+  privacyUpdated: string;
+}
+
 export const THEME_COLORS = {
   primary: { label: "Primary (navy)", hint: "Navbar, headings, buttons", value: "#002147" },
   primaryDark: { label: "Primary dark", hint: "Dark bands, gradients, footer", value: "#001733" },
@@ -146,6 +153,7 @@ export interface Settings {
   images: ImageOverrides;
   collections: Record<string, unknown[]>; // edited lists (Admin → Lists)
   links: { icetite: string; bolt: string; technext: string }; // the three websites (Admin → Site content)
+  legalContent: LegalContent;
 }
 
 const shortTitles: Record<string, string> = {
@@ -294,6 +302,12 @@ export const DEFAULT_SETTINGS: Settings = {
     speed: "normal",
     dismissible: true,
     items: SITE_DEFAULTS.ticker,
+  },
+  legalContent: {
+    termsHtml: "",
+    privacyHtml: "",
+    termsUpdated: "29 November 2026",
+    privacyUpdated: "29 November 2026",
   },
 };
 

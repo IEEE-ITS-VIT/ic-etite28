@@ -43,6 +43,8 @@ interface DelegateDirectoryItem {
   badgeNumber: string;
   photoUrl?: string | null;
   photoB64?: string | null;
+  identityProofNumber?: string | null;
+  institutionIdNumber?: string | null;
   registeredEvents: { id: "icetite" | "bolt" | "technext"; name: string; tag: string }[];
 }
 
@@ -350,14 +352,16 @@ export function IdCardTemplateEditor({
     });
   };
 
-  // Filter delegates list
+  // Filter delegates list with fast multi-index searching (name, email, badge, ID proof, Roll/Emp ID)
   const filteredDelegates = initialDelegates.filter((d) => {
     const s = searchFilter.toLowerCase();
     return (
       d.name.toLowerCase().includes(s) ||
       d.email.toLowerCase().includes(s) ||
       d.badgeNumber.toLowerCase().includes(s) ||
-      d.category.toLowerCase().includes(s)
+      d.category.toLowerCase().includes(s) ||
+      (d.identityProofNumber && d.identityProofNumber.toLowerCase().includes(s)) ||
+      (d.institutionIdNumber && d.institutionIdNumber.toLowerCase().includes(s))
     );
   });
 
@@ -461,7 +465,7 @@ export function IdCardTemplateEditor({
                   value={barcodeInput}
                   onChange={(e) => setBarcodeInput(e.target.value)}
                   onKeyDown={handleScannerKeyDown}
-                  placeholder="Scan delegate barcode or type Badge ID (e.g. ICE28-XXXXX) / Email..."
+                  placeholder="Scan delegate barcode or type Badge ID / Aadhaar / Passport / Reg No / Email..."
                   className="w-full rounded-xl border border-slate-300 bg-slate-50/50 pl-11 pr-4 py-3 text-sm font-mono font-bold text-slate-900 focus:border-[#002147] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
                 />
               </div>
