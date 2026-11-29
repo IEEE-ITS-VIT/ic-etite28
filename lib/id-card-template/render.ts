@@ -380,3 +380,29 @@ export async function renderIdCardPdf(
 
   return doc.save();
 }
+
+/**
+ * Renders multiple delegate badges into a single consolidated multi-page PDF document
+ * suitable for continuous printing on PVC card / badge sheet printers.
+ */
+export async function renderBatchIdCardsPdf(
+  badges: DelegateBadgeData[],
+  tplRow: IdCardTemplateRow | null
+): Promise<Uint8Array> {
+  const masterDoc = await PDFDocument.create();
+  masterDoc.setTitle("ic-ETITE'28 - Batch Delegate Badges");
+  masterDoc.setCreator("ic-ETITE'28 Conference Badging System");
+
+  for (const badge of badges) {
+    try {
+      const singlePdfBytes = await renderIdCardPdf(badge, tplRow);
+      const singleDoc = await PDFDocument.load(singlePdfBytes);
+      const [copiedPage] = await masterDoc.copyPages(singleDoc, [0]);
+      masterDoc.addPage(copiedPage);
+    } catch (err) {
+      console.error(`Failed to render badge for ${badge.badgeNumber}:`, err);
+    }
+  }
+
+  return await masterDoc.save();
+}

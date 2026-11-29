@@ -9,6 +9,7 @@ export const metadata = portalMetadata("Admin");
 
 const COMMON_END = [
   { href: "/admin/id-cards", label: "ID cards & scanner" },
+  { href: "/admin/committees", label: "Committees (Excel)" },
   { href: "/admin/invoices", label: "Invoices" },
   { href: "/admin/refunds", label: "Refunds" },
   { href: "/admin/certificates", label: "Certificates (Excel)" },

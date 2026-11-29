@@ -10,6 +10,7 @@ import {
   getEventSheets,
   getAllEventsSheet,
   getUsersSheet,
+  getCommitteeSheet,
 } from "@/lib/portal/excel";
 import { getRounds, roundCriteria, roundFields, roundLeaderboard, type EventRow } from "@/lib/portal/events";
 import { certificateRecipients } from "@/lib/certificates/server";
@@ -98,6 +99,18 @@ export async function GET(req: NextRequest) {
         headers: {
           "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           "content-disposition": `attachment; filename="${safeFilename(`users-directory-${stamp}`)}.xlsx"`,
+          "cache-control": "no-store",
+        },
+      });
+    }
+
+    if (scope === "committee") {
+      const sheet = await getCommitteeSheet();
+      const bytes = buildExcelWorkbook([sheet]);
+      return new NextResponse(bytes as unknown as BodyInit, {
+        headers: {
+          "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "content-disposition": `attachment; filename="${safeFilename(`committee-directory-${stamp}`)}.xlsx"`,
           "cache-control": "no-store",
         },
       });

@@ -4,7 +4,6 @@ import React, { useState, useRef, useEffect, useTransition } from "react";
 import {
   type IdCardLayout,
   type IdCardLayoutField,
-  type IdCardFieldKey,
   type IdCardTemplateRow,
   type DelegateBadgeData,
   DEFAULT_ID_CARD_LAYOUT,
@@ -75,6 +74,33 @@ export function IdCardTemplateEditor({
   const [photoEditDelegate, setPhotoEditDelegate] = useState<DelegateBadgeData | null>(null);
   const [newPhotoB64, setNewPhotoB64] = useState<string>("");
   const [isPhotoUpdating, startPhotoTransition] = useTransition();
+
+  // Batch print cutoff state
+  const [cutoffDateTime, setCutoffDateTime] = useState<string>(() => {
+    const d = new Date();
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 16);
+  });
+  const [cutoffStatus, setCutoffStatus] = useState<"all" | "confirmed" | "paid">("all");
+  const [cutoffCount, setCutoffCount] = useState<number | null>(null);
+  const [cutoffLoading, setCutoffLoading] = useState<boolean>(false);
+
+  useEffect(() => {
+    let ignore = false;
+    setCutoffLoading(true);
+    fetch(`/api/admin/id-cards/bulk?cutoff=${encodeURIComponent(cutoffDateTime)}&status=${cutoffStatus}&count_only=true`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!ignore && data.ok) setCutoffCount(data.count);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!ignore) setCutoffLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [cutoffDateTime, cutoffStatus]);
 
   // ─────────────────────────────────────────────────────────────
   // TEMPLATE DESIGNER STATE
@@ -694,6 +720,69 @@ export function IdCardTemplateEditor({
               </div>
             </div>
           )}
+
+          {/* ─── Batch Print Badges Before Cutoff Date & Time ─── */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Printer className="h-5 w-5 text-brand-primary" />
+                  Batch ID Card Printing (Before Date &amp; Time Cutoff)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Set a registration cutoff date and time to consolidate all registered delegate badges into a single multi-page printable PDF.
+                </p>
+              </div>
+
+              {cutoffCount != null && (
+                <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+                  {cutoffLoading ? "Counting…" : `${cutoffCount} Delegates Found`}
+                </span>
+              )}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-12 items-end">
+              <div className="sm:col-span-5">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Registration Cutoff Date &amp; Time
+                </label>
+                <input
+                  type="datetime-local"
+                  value={cutoffDateTime}
+                  onChange={(e) => setCutoffDateTime(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#002147] focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-4">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Registration Filter
+                </label>
+                <select
+                  value={cutoffStatus}
+                  onChange={(e) => setCutoffStatus(e.target.value as "all" | "confirmed" | "paid")}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-[#002147] focus:outline-none"
+                >
+                  <option value="all">All Active Registrations</option>
+                  <option value="confirmed">Confirmed Only</option>
+                  <option value="paid">Paid &amp; Waived Only</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-3">
+                <a
+                  href={`/api/admin/id-cards/bulk?cutoff=${encodeURIComponent(cutoffDateTime)}&status=${cutoffStatus}`}
+                  download={`badges-batch-until-${cutoffDateTime.replace(/[^0-9]/g, "-")}.pdf`}
+                  className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#002147] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#002147]/90 transition-all ${
+                    cutoffCount === 0 ? "opacity-50 pointer-events-none" : ""
+                  }`}
+                >
+                  <Download className="h-4 w-4" />
+                  Download Batch PDF
+                </a>
+              </div>
+            </div>
+          </div>
 
           {/* Directory of Delegates with Quick-Print & Photo Update */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">

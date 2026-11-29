@@ -607,3 +607,48 @@ export async function getUsersSheet(): Promise<SheetDefinition> {
     rows,
   };
 }
+
+export async function getCommitteeSheet(): Promise<SheetDefinition> {
+  const members = await all<{
+    name: string;
+    email: string;
+    committee_name: string;
+    position_held: string;
+    affiliation: string | null;
+    department: string | null;
+    user_id: string | null;
+    created_at: string;
+  }>(
+    `SELECT name, email, committee_name, position_held, affiliation, department, user_id, created_at
+       FROM committee_members
+      ORDER BY committee_name, display_order, name`
+  ).catch(() => []);
+
+  const headers = [
+    "Member Name",
+    "Email Address",
+    "Committee Name",
+    "Position / Role Held",
+    "Affiliation / Institution",
+    "Department",
+    "Portal Account Registered",
+    "Added Date (IST)",
+  ];
+
+  const rows = members.map((m) => [
+    m.name,
+    m.email,
+    m.committee_name,
+    m.position_held,
+    m.affiliation ?? "",
+    m.department ?? "",
+    m.user_id ? "Yes" : "No",
+    fmtIst(m.created_at),
+  ]);
+
+  return {
+    name: "Committee Members",
+    headers,
+    rows,
+  };
+}

@@ -7,6 +7,8 @@ import { formatMoney, getSettings } from "@/lib/settings";
 import { registrationWindow, type EventRow } from "@/lib/portal/events";
 import { logoutAction } from "@/app/actions/auth";
 import { getVisaRequestForUser } from "@/lib/visa/server";
+import { getCommitteeMembersForUser } from "@/lib/committee/server";
+import { CommitteePhotoCard } from "@/components/portal/CommitteePhotoCard";
 import PaymentCard from "@/components/portal/PaymentCard";
 import { Badge, Card, Empty, Flash, PortalPage, StatusBadge, btnGold, btnPrimary, btnSecondary } from "@/components/portal/ui";
 import { portalMetadata } from "@/lib/seo";
@@ -62,6 +64,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
   );
   const openToJoin = openEvents.filter((e) => registrationWindow(e) === "open");
   const visaRequest = SITE === "icetite" && conference ? await getVisaRequestForUser(user.id) : null;
+  const committeeRoles = await getCommitteeMembersForUser(user.email);
 
   return (
     <PortalPage
@@ -89,6 +92,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: SP
       }
     >
       <Flash ok={ok} error={error} />
+      {committeeRoles.length > 0 && (
+        <div className="mb-6">
+          <CommitteePhotoCard roles={committeeRoles} userEmail={user.email} />
+        </div>
+      )}
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Conference registration */}
         {SITE === "icetite" && (
