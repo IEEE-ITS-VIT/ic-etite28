@@ -80,6 +80,27 @@ export default async function SignupPage({ searchParams }: { searchParams: SP })
             <input name="confirm" type="password" required minLength={8} autoComplete="new-password" className={inputCls} />
           </Field>
         </div>
+        <div className="pt-1">
+          <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer">
+            <input
+              type="checkbox"
+              name="agree_terms"
+              required
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-primary accent-brand-primary focus:ring-brand-primary cursor-pointer"
+            />
+            <span className="leading-snug">
+              I agree to the{" "}
+              <Link href="/terms" target="_blank" className="font-semibold text-brand-primary hover:underline">
+                Terms &amp; Conditions
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" target="_blank" className="font-semibold text-brand-primary hover:underline">
+                Privacy Policy
+              </Link>{" "}
+              aligned across ic-ETITE&apos;28, BOLT 3.0, and TechNext &apos;28 at VIT Vellore. *
+            </span>
+          </label>
+        </div>
         <SubmitButton pendingText="Creating account…" className="w-full rounded-full bg-brand-primary px-5 py-3 text-sm font-bold text-white hover:bg-brand-primary-hover disabled:opacity-60">
           Create account
         </SubmitButton>

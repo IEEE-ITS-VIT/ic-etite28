@@ -51,6 +51,9 @@ export async function saveConferenceRegistrationAction(fd: FormData) {
     }
     const tier = settings.fees.find((f) => f.key === str(fd, "category", 60));
     if (!tier) throw new PortalError("Choose a registration category.");
+    if (!existing && !bool(fd, "agree_terms")) {
+      throw new PortalError("You must agree to the Terms & Conditions and Privacy Policy to register.");
+    }
     const residency = str(fd, "residency", 10) === "foreign" ? "foreign" : "indian";
     // Price is fixed by when the delegate first registered, so edits keep an early-bird price.
     const pricedAt = existing ? new Date(existing.created_at).getTime() : Date.now();

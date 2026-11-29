@@ -7,7 +7,7 @@ import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { createSession, destroyAllSessions, destroySession, getCurrentUser, isBootstrapAdmin } from "@/lib/auth/session";
 import { newId, newNumericCode, sha256 } from "@/lib/portal/ids";
 import { emailLayout, sendNow, textToHtml } from "@/lib/email/mailer";
-import { flash, guarded, isEmail, str } from "@/lib/portal/actions";
+import { bool, flash, guarded, isEmail, str } from "@/lib/portal/actions";
 import { PortalError } from "@/lib/portal/events";
 import { SITE_URL } from "@/lib/seo";
 import { SITE, SITE_NAME } from "@/lib/site";
@@ -55,6 +55,9 @@ export async function signupAction(formData: FormData) {
     if (!isEmail(email)) throw new PortalError("Please enter a valid email address.");
     if (password.length < 8) throw new PortalError("Password must be at least 8 characters.");
     if (password !== confirm) throw new PortalError("Passwords do not match.");
+    if (!bool(formData, "agree_terms")) {
+      throw new PortalError("You must agree to the Terms & Conditions and Privacy Policy to register an account.");
+    }
     if (await first("SELECT 1 FROM users WHERE email = ?", [email])) {
       // Accounts are shared by ic-ETITE'28, BOLT 3.0 and TechNext '28.
       flash(

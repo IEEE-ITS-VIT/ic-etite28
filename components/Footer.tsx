@@ -227,8 +227,12 @@ export default function Footer({
       {/* Bottom Signature Bar: Built by IEEE ITS Team & Copyright */}
       <div className="border-t border-white/10 bg-[#000D1C] py-6">
         <div className="container-x flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-white/70">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 sm:gap-4 text-center sm:text-left">
             <span><E f="c.Footer">{"© 2028 ic-ETITE · Vellore Institute of Technology. All rights reserved."}</E></span>
+            <span className="hidden sm:inline text-white/30">|</span>
+            <Link href="/terms" className="hover:text-brand-accent transition-colors"><E f="c.Footer">{"Terms & Conditions"}</E></Link>
+            <span className="text-white/30">·</span>
+            <Link href="/privacy" className="hover:text-brand-accent transition-colors"><E f="c.Footer">{"Privacy Policy"}</E></Link>
           </div>
 
           {/* Built by IEEE ITS Team: Normal text with underline */}

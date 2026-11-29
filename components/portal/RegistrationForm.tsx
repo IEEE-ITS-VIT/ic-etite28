@@ -619,6 +619,31 @@ export function RegistrationForm({ user, fees, reg, locked, open, earlyBird, act
       </fieldset>
 
       {!locked && open && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+          <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              name="agree_terms"
+              required={!reg}
+              defaultChecked={Boolean(reg)}
+              className="mt-0.5 h-4 w-4 rounded accent-brand-primary cursor-pointer"
+            />
+            <span>
+              I confirm that all submitted details and identity credentials are true and accurate, and I agree to the{" "}
+              <a href="/terms" target="_blank" rel="noopener noreferrer" className="font-bold text-brand-primary underline hover:text-brand-accent">
+                Terms &amp; Conditions
+              </a>{" "}
+              and{" "}
+              <a href="/privacy" target="_blank" rel="noopener noreferrer" className="font-bold text-brand-primary underline hover:text-brand-accent">
+                Privacy Policy
+              </a>{" "}
+              governing ic-ETITE&apos;28, BOLT 3.0, and TechNext &apos;28.
+            </span>
+          </label>
+        </div>
+      )}
+
+      {!locked && open && (
         <SubmitButton pendingText="Saving…">
           {reg ? "Update registration" : "Register"}
         </SubmitButton>
